@@ -286,13 +286,13 @@ static const char *string_title_freq(const mode_signal_t *const sig)
 void mode_init(mode_context_t *ctx)
 {
     ctx->selection = SELECTION_DEST;
-    ctx->test_dest = DEST_SINGLE_CHANNEL;
+    ctx->test_dest = DEST_ALL_CHANNEL;
     ctx->channel_idx = 0;
     ctx->channel_map.num_channels = MAX_NUM_CHANNELS;
     for (int i = 0; i < MAX_NUM_CHANNELS; i++) { ctx->channel_map.channel_map[i] = i; }
     ctx->signal.waveform = WAVEFORM_SINE;
     ctx->signal.offset_uV = 0.0f;
-    ctx->signal.amp_rshift = 0;
+    ctx->signal.amp_rshift = 4; // 312.5 uV
     ctx->signal.use_scale = false;
     ctx->signal.amp_scale = 1.0f;
     ctx->signal.freq_lut_idx = DEFAULT_FREQ_INDEX;

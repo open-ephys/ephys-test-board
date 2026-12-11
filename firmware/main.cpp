@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <math.h>
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 #include "pico/util/queue.h"
@@ -113,7 +114,7 @@ void core1_entry()
 
         int next_buf = 1 - timer_buf_active;
         timer_data_buf[next_buf].dac_spi = &dac_spi;
-        timer_data_buf[next_buf].offset = DAC_MIDSCALE + (signal.offset_uV / MAX_AMPLITUDE_UV) * DAC_FULLSCALE;
+        timer_data_buf[next_buf].offset = lroundf(DAC_MIDSCALE + (signal.offset_uV / MAX_AMPLITUDE_UV) * DAC_MIDSCALE);
         timer_data_buf[next_buf].rshift = signal.amp_rshift;
         timer_data_buf[next_buf].scale = signal.amp_scale;
         timer_cancelled = cancel_repeating_timer_safe(&timer, timer_cancelled);
@@ -122,15 +123,15 @@ void core1_entry()
         switch (signal.waveform)
         {
             case WAVEFORM_GND:
-                ad5683_write_dac_rs(&dac_spi, 0, 0, DAC_MIDSCALE);
+                ad5683_write_dac(&dac_spi, DAC_MIDSCALE);
                 sr_source(SIGNAL_NONE);
                 continue;
             case WAVEFORM_EXTERNAL:
-                ad5683_write_dac_rs(&dac_spi, 0, 0, DAC_MIDSCALE);
+                ad5683_write_dac(&dac_spi, DAC_MIDSCALE);
                 sr_source(SIGNAL_EXTERNAL);
                 continue;
             case WAVEFORM_DC:
-                ad5683_write_dac_rs(&dac_spi, 0, 0, timer_data_buf[next_buf].offset);
+                ad5683_write_dac(&dac_spi, timer_data_buf[next_buf].offset);
                 sr_source(SIGNAL_INTERNAL);
                 continue;
             case WAVEFORM_SINE:
@@ -263,8 +264,8 @@ int main()
     // Launch the second core to handle the waveform generator
     multicore_launch_core1(core1_entry);
 
-    // Force first mode update
-    mode_update_from_knob(&ctx, quad_get_delta());
+    // Route the signal to the default destination
+    channels_update(&ctx);
 
     // Enter main menu
     oled_update_main_menu(&ctx, false);

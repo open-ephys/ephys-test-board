@@ -152,8 +152,10 @@ void core1_entry()
         switch (signal.waveform)
         {
             case WAVEFORM_GND:
+                // NB: Drive the bus at 0 V rather than leaving it undriven,
+                // where it picks up much more interference
                 ad5683_write_dac(&dac_spi, DAC_MIDSCALE);
-                sr_source(SIGNAL_NONE);
+                sr_source(SIGNAL_INTERNAL);
                 continue;
             case WAVEFORM_EXTERNAL:
                 ad5683_write_dac(&dac_spi, DAC_MIDSCALE);

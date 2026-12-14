@@ -17,7 +17,7 @@ static struct pio_quad_inst_t {
 
 } pio_quad;
 
-static void knob_turned_handler()
+static void knob_turned_handler(void)
 {
     dma_channel_acknowledge_irq0(pio_quad.dma_chan);
 

@@ -82,6 +82,14 @@ static void draw_menu_item(const mode_context_t *const ctx, mode_selection_t mod
 
     int line = (int)mode;
     int selection_line =(int)(mode_selection(ctx));
+
+    // NB: For spikes, the Fs row below Amp. shows the fixed sample rate and
+    // cannot be selected, so scroll it into view together with Amp.
+    mode_waveform_t waveform = ctx->signal.waveform;
+    bool spikes = waveform == WAVEFORM_SPIKESLF || waveform == WAVEFORM_SPIKESMF || waveform == WAVEFORM_SPIKESHF;
+    if (spikes && selection_line == SELECTION_AMPLITUDE)
+        selection_line = SELECTION_FREQHZ;
+
     int position = SUBMENUSTART + line * SUBMENULINEH;
     int selection_position = SUBMENUSTART + selection_line * SUBMENULINEH;
 

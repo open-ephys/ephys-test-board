@@ -36,6 +36,8 @@ static inline bool waveform_uses_scale(mode_waveform_t waveform)
         case WAVEFORM_NUM_WAVEFORMS:
             return false;
     }
+
+    return false;
 }
 
 static inline void increment_waveform(mode_signal_t *sig)

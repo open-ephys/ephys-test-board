@@ -12,7 +12,7 @@ int sr_init();
 int sr_source(signal_source_t source);
 int sr_update(sr_bit_arr_t const *bit_arr);
 
-inline void sr_clear(sr_bit_arr_t *bit_arr)
+static inline void sr_clear(sr_bit_arr_t *bit_arr)
 {
     for (int i = 0; i < sizeof(sr_bit_arr_t) / sizeof(bit_arr->bits[0]); i++)
     {
@@ -20,7 +20,7 @@ inline void sr_clear(sr_bit_arr_t *bit_arr)
     }
 }
 
-inline int sr_set_bit(sr_bit_arr_t *bit_arr, int b)
+static inline int sr_set_bit(sr_bit_arr_t *bit_arr, int b)
 {
     if (b < 0 || b >= MAX_NUM_CHANNELS) {
         return -1; // Invalid channel number
@@ -30,7 +30,7 @@ inline int sr_set_bit(sr_bit_arr_t *bit_arr, int b)
     return 0;
 }
 
-inline int sr_clear_bit(sr_bit_arr_t *bit_arr, int b)
+static inline int sr_clear_bit(sr_bit_arr_t *bit_arr, int b)
 {
     if (b < 0 || b >= MAX_NUM_CHANNELS) {
         return -1; // Invalid channel number
@@ -40,7 +40,7 @@ inline int sr_clear_bit(sr_bit_arr_t *bit_arr, int b)
     return 0;
 }
 
-inline int sr_get_bit(sr_bit_arr_t const *bit_arr, int b)
+static inline int sr_get_bit(sr_bit_arr_t const *bit_arr, int b)
 {
     if (b < 0 || b >= MAX_NUM_CHANNELS) {
         return -1; // Invalid channel number

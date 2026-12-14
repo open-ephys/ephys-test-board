@@ -7,25 +7,38 @@
 #define BB_SETTLE_USEC 1
 
 // TODO: All this bit banging should probably be moved to PIO1
+// Make a pin an output that starts at the given level. gpio_init() sets the
+// output level to 0, so the level is set before the output is enabled.
+static void sr_gpio_init_out(uint gpio, bool value)
+{
+    gpio_init(gpio);
+    gpio_put(gpio, value);
+    gpio_set_dir(gpio, GPIO_OUT);
+}
+
+// NB: None of these pins has an external pull resistor, so each is given a
+// defined level as it becomes an output: both signal sources disconnected,
+// the registers not cleared (a cleared register connects its channel), and
+// the clocks idle. The caller must then shift in the disconnected state with
+// sr_update(), which also latches it, replacing the power-up contents of the
+// output registers.
 int sr_init()
 {
-    // Setup all analog switch inputs
-    gpio_init(SR_nSRCLR); gpio_set_dir(SR_nSRCLR, GPIO_OUT);
-    gpio_init(SR_SRCLK); gpio_set_dir(SR_SRCLK, GPIO_OUT);
-    gpio_init(SR_RCLK); gpio_set_dir(SR_RCLK, GPIO_OUT);
-    gpio_init(SR_SER); gpio_set_dir(SR_SER, GPIO_OUT); gpio_set_outover(SR_SER, GPIO_OVERRIDE_INVERT); // High -> ground channel, Low -> tie to signal
-    gpio_init(nEXT_SEL); gpio_set_dir(nEXT_SEL, GPIO_OUT);
-    gpio_init(nDAC_SEL); gpio_set_dir(nDAC_SEL, GPIO_OUT);
-
-    // Clear the SR and clock the 0 values into output registers
-    gpio_put(SR_RCLK, 0);
-    gpio_put(SR_nSRCLR, 0);
-    gpio_put(SR_RCLK, 1);
-    gpio_put(SR_RCLK, 0);
-    gpio_put(SR_nSRCLR, 1);
-
     // Disconnect both signal sources
-    sr_source(SIGNAL_NONE);
+    sr_gpio_init_out(nDAC_SEL, 1);
+    sr_gpio_init_out(nEXT_SEL, 1);
+
+    // Shift register control
+    sr_gpio_init_out(SR_nSRCLR, 1);
+    sr_gpio_init_out(SR_SRCLK, 0);
+    sr_gpio_init_out(SR_RCLK, 0);
+
+    // High -> ground channel, Low -> tie to signal. The output is inverted,
+    // so writing 0 holds the pad high.
+    gpio_init(SR_SER);
+    gpio_set_outover(SR_SER, GPIO_OVERRIDE_INVERT);
+    gpio_put(SR_SER, 0);
+    gpio_set_dir(SR_SER, GPIO_OUT);
 
     return 0;
 }

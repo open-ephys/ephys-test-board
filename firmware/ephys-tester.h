@@ -78,6 +78,12 @@ typedef enum {
 #define SYS_MON_PERIOD_MS   1000
 #define BATT_MON_AVGS       30
 
+// Holding the knob down this long turns the screen off
+#define KNOB_LONG_PRESS_MS  1000
+
+// Battery fraction below which the screen turns back on by itself
+#define BATT_LOW_FRAC       0.1f
+
 // EEPROM constants (see eeprom.h for specification)
 #define EEPROM_MODULE_NAME_SIZE 32
 #define EEPROM_MAP_NAME_SIZE 32

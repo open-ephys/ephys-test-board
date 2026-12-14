@@ -24,6 +24,7 @@ queue_t signal_generator_cmd_queue;
 volatile bool channel_increment_request = false;
 volatile bool monitor_request = false;
 volatile bool knob_press_detected = false;
+volatile bool knob_long_press_detected = false;
 volatile int dac_clipping = CLIP_NONE;
 
 typedef struct timer_callback_data_t {
@@ -77,9 +78,37 @@ bool channel_increment_callback(struct repeating_timer *t)
     return true;
 }
 
+// NB: A press is reported on release, unless the knob was held for
+// KNOB_LONG_PRESS_MS, in which case a long press is reported while it is still
+// held and the release is ignored. Both callbacks run at the same interrupt
+// priority, so neither can preempt the other.
+static alarm_id_t knob_long_press_alarm = 0;
+
+int64_t knob_long_press_callback(alarm_id_t id, void *user_data)
+{
+    knob_long_press_alarm = 0;
+    knob_long_press_detected = true;
+    return 0;
+}
+
 void knob_press_callback(uint gpio, uint32_t events)
 {
-    knob_press_detected = true;
+    if (events & GPIO_IRQ_EDGE_RISE)
+    {
+        if (knob_long_press_alarm > 0)
+            cancel_alarm(knob_long_press_alarm);
+        knob_long_press_alarm = add_alarm_in_ms(KNOB_LONG_PRESS_MS, knob_long_press_callback, NULL, false);
+    }
+
+    if (events & GPIO_IRQ_EDGE_FALL)
+    {
+        if (knob_long_press_alarm > 0)
+        {
+            cancel_alarm(knob_long_press_alarm);
+            knob_long_press_alarm = 0;
+            knob_press_detected = true;
+        }
+    }
 }
 
 // NB: Calling cancel_repeating_timer on a timer that has not been started
@@ -210,7 +239,7 @@ int main()
     // Setup knob button callback
     gpio_init(ENC_BUT);
     gpio_set_dir(ENC_BUT, GPIO_IN);
-    gpio_set_irq_enabled_with_callback(ENC_BUT, GPIO_IRQ_EDGE_RISE, true, &knob_press_callback);
+    gpio_set_irq_enabled_with_callback(ENC_BUT, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, true, &knob_press_callback);
 
     // Initialize EEPROM
     eeprom_init();
@@ -245,9 +274,10 @@ int main()
                 oled_update_map_menu(&ctx);
             }
 
-            if (knob_press_detected)
+            if (knob_press_detected || knob_long_press_detected)
             {
                 knob_press_detected = false;
+                knob_long_press_detected = false;
                 break;
             }
         }
@@ -280,11 +310,34 @@ int main()
 
     // OLED state
     bool blink = false;
+    bool oled_on = true;
+    bool alert = false; // Clipping or low battery
 
     // Main loop
     while(true)
     {
         bool update_oled_required = false;
+
+        if (knob_long_press_detected)
+        {
+            knob_long_press_detected = false;
+            if (oled_on)
+                oled_power_off();
+            else
+                oled_power_on();
+            oled_on = !oled_on;
+            update_oled_required = true;
+        }
+
+        // NB: While the screen is off, a press or turn only turns it on
+        if (!oled_on && (knob_press_detected || quad_pending_turn()))
+        {
+            knob_press_detected = false;
+            quad_acknowledge_turn();
+            oled_power_on();
+            oled_on = true;
+            update_oled_required = true;
+        }
 
         if (knob_press_detected)
         {
@@ -343,9 +396,20 @@ int main()
             dac_clipping = CLIP_NONE; // give it a chance to recover
             batt_mon_monitor(&ctx);
             update_oled_required = true;
+
+            // NB: Turn the screen on when clipping or low battery starts, but
+            // not while it continues, so the user can turn it off again
+            bool batt_low = !ctx.usb_detected && ctx.battery_frac <= BATT_LOW_FRAC;
+            bool new_alert = ctx.clipping != CLIP_NONE || batt_low;
+            if (new_alert && !alert && !oled_on)
+            {
+                oled_power_on();
+                oled_on = true;
+            }
+            alert = new_alert;
         }
 
-        if (update_oled_required)
+        if (update_oled_required && oled_on)
             oled_update_main_menu(&ctx, blink);
     }
 }

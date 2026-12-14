@@ -256,7 +256,7 @@ static const char *string_freq(const mode_signal_t *const sig)
     if (sig->waveform == WAVEFORM_SINE || sig->waveform == WAVEFORM_SAW)
     {
         static char str[8];
-        snprintf(str, sizeof(str), "%f5.1", (float)FREQ_LUT[sig->freq_lut_idx][0] / (float)FREQ_LUT[sig->freq_lut_idx][1]);
+        snprintf(str, sizeof(str), "%5.1f", (float)FREQ_LUT[sig->freq_lut_idx][0] / (float)FREQ_LUT[sig->freq_lut_idx][1]);
         return str;
     }
     else if (sig->waveform == WAVEFORM_SPIKESLF || sig->waveform == WAVEFORM_SPIKESMF || sig->waveform == WAVEFORM_SPIKESHF)

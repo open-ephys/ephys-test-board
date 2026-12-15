@@ -72,8 +72,9 @@ int main(int argc, char **argv)
 {
     if (argc > 1) out_dir = argv[1];
 
+    // A release build of a board programmed with its revision
     next_name = "splash";
-    oled_init();
+    oled_init("1.1.0", "G");
 
     reset();
     std::strcpy(ctx.module.name, "Example module");

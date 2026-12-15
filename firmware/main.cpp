@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "pico/stdlib.h"
+#include "pico/binary_info.h"
 #include "pico/multicore.h"
 #include "pico/util/queue.h"
 #include "hardware/sync.h"
@@ -20,6 +21,15 @@ extern "C"
 #include "spikes.h"
 #include "sr.h"
 }
+
+// PCB revision, shown on the splash screen. It is empty, and not shown, unless
+// it is set when the board is programmed, in the UF2 file or on a board in
+// BOOTSEL mode:
+//      picotool config -s board_rev G ephys-tester.uf2
+// The value holds up to 4 characters. NB: The string must be in .data, so its
+// initial value is in the flash image for picotool to change. An all-zero
+// default would otherwise put it in .bss.
+bi_decl_with_attr(bi_ptr_string(0, 0, board_rev, "", 5), __attribute__((section(".data"))));
 
 queue_t signal_generator_cmd_queue;
 volatile bool channel_increment_request = false;
@@ -252,7 +262,7 @@ int main()
     channels_init();
 
     // OLED
-    oled_init();
+    oled_init(FIRMWARE_VERSION_SHORT, board_rev);
     sleep_ms(2000); // Let splash screen hang around for a while
 
     // Quadrature encoder initialization

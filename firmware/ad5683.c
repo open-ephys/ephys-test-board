@@ -1,5 +1,6 @@
 #include "ad5683.h"
 #include "ephys-tester.h"
+#include "hardware/gpio.h"
 
 #define AD5683_WRITE_AND_LATCH_CMD (0b0011u << 28)
 
@@ -38,6 +39,13 @@ static void __time_critical_func(pio_spi_write32_blocking)(const pio_spi_inst_t 
 
 int ad5683_init(const pio_spi_inst_t *spi)
 {
+    // NB: Hold nLDAC low rather than leaving the input floating. The write
+    // command used here updates the output whatever the nLDAC level, and with
+    // nLDAC low any other write also updates it at the end of the frame.
+    gpio_init(DAC_nLDAC);
+    gpio_put(DAC_nLDAC, 0);
+    gpio_set_dir(DAC_nLDAC, GPIO_OUT);
+
     const float clkdiv = 1.0f; // NB: ~31 MHz SCLK with this implementation
     uint cpha1_prog_offs = pio_add_program(spi->pio, &spi_cpha1_cs_program);
     pio_spi_cs_init(spi->pio,
@@ -54,6 +62,13 @@ int ad5683_init(const pio_spi_inst_t *spi)
     return 0;
 }
 
+void ad5683_write_dac(const pio_spi_inst_t *spi, uint16_t code)
+{
+    // NB: PIO SPI controller will take 24 bits starting at position 31 and
+    // working down
+    pio_spi_write32_nonblocking(spi, AD5683_WRITE_AND_LATCH_CMD | (uint32_t)code << 12);
+}
+
 signal_clip_t ad5683_write_dac_rs(const pio_spi_inst_t *spi, uint16_t code, uint16_t rshift, uint16_t offset)
 {
     signal_clip_t rc = CLIP_NONE;
@@ -63,9 +78,7 @@ signal_clip_t ad5683_write_dac_rs(const pio_spi_inst_t *spi, uint16_t code, uint
     if (val < 0) { val = 0; rc = CLIP_LOW;  }
     if (val > DAC_FULLSCALE) { val = DAC_FULLSCALE; rc = CLIP_HIGH; }
 
-    // NB: PIO SPI controller will take 24 bits starting at position 31 and
-    // working down
-    pio_spi_write32_nonblocking(spi, AD5683_WRITE_AND_LATCH_CMD | (uint32_t)val << 12);
+    ad5683_write_dac(spi, (uint16_t)val);
     return rc;
 }
 
@@ -78,8 +91,6 @@ signal_clip_t ad5683_write_dac_scale(const pio_spi_inst_t *spi, uint16_t code, f
     if (val < 0) { val = 0; rc = CLIP_LOW;  }
     if (val > DAC_FULLSCALE) { val = DAC_FULLSCALE; rc = CLIP_HIGH; }
 
-    // NB: PIO SPI controller will take 24 bits starting at position 31 and
-    // working down
-    pio_spi_write32_nonblocking(spi, AD5683_WRITE_AND_LATCH_CMD | (uint32_t)val << 12);
+    ad5683_write_dac(spi, (uint16_t)val);
     return rc;
 }

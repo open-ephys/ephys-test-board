@@ -3,7 +3,7 @@
 #define NUM_FREQS 11
 #define DEFAULT_FREQ_INDEX 8 // 1000 Hz
 
-const int FREQ_LUT[NUM_FREQS][4] =
+static const int FREQ_LUT[NUM_FREQS][4] =
 {
 //   Hz     div     us      step
     {1,     10,     4000,   1},     // 0

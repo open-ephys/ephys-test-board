@@ -22,7 +22,7 @@ int channels_init()
     sr_bit_arr_t switches;
     sr_init();
     sr_clear(&switches);
-    sr_update(&switches);
+    return sr_update(&switches);
 }
 
 int channels_update(const mode_context_t *ctx)

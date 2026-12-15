@@ -1,7 +1,9 @@
 #include <stdio.h>
+#include <math.h>
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 #include "pico/util/queue.h"
+#include "hardware/sync.h"
 
 #include "oled.h"
 
@@ -23,6 +25,7 @@ queue_t signal_generator_cmd_queue;
 volatile bool channel_increment_request = false;
 volatile bool monitor_request = false;
 volatile bool knob_press_detected = false;
+volatile bool knob_long_press_detected = false;
 volatile int dac_clipping = CLIP_NONE;
 
 typedef struct timer_callback_data_t {
@@ -36,6 +39,15 @@ typedef struct timer_callback_data_t {
 } timer_callback_data_t;
 
 
+// NB: Keep the table index below the table length. A free-running index
+// would overflow, and because 2^32 is not a multiple of the table length,
+// the waveform would jump in phase when it did. The modulo only runs when the
+// index passes the end or after a switch to a shorter table.
+static inline size_t lut_index_wrap(size_t i, size_t lut_len)
+{
+    return i < lut_len ? i : i % lut_len;
+}
+
 // WARNING: If this call takes longer than the timer period, it will completely
 // take over a core and lock out all other activity (e.g. command dequeueing
 // that would cause the timer to stop, etc.).
@@ -44,7 +56,8 @@ bool dac_update_callback_rs(struct repeating_timer *t)
     static size_t i = 0;
     timer_callback_data_t *td = (timer_callback_data_t *)t->user_data;
 
-    dac_clipping |= ad5683_write_dac_rs(td->dac_spi, *(td->lut + (i % td->lut_len)), td->rshift, td->offset);
+    i = lut_index_wrap(i, td->lut_len);
+    dac_clipping |= ad5683_write_dac_rs(td->dac_spi, td->lut[i], td->rshift, td->offset);
     i += td->step;
 
     return true;
@@ -58,7 +71,8 @@ bool dac_update_callback_scale(struct repeating_timer *t)
     static size_t i = 0;
     timer_callback_data_t *td = (timer_callback_data_t *)t->user_data;
 
-    dac_clipping |= ad5683_write_dac_scale(td->dac_spi, *(td->lut + (i % td->lut_len)), td->scale, td->offset);
+    i = lut_index_wrap(i, td->lut_len);
+    dac_clipping |= ad5683_write_dac_scale(td->dac_spi, td->lut[i], td->scale, td->offset);
     i += td->step;
 
     return true;
@@ -76,9 +90,37 @@ bool channel_increment_callback(struct repeating_timer *t)
     return true;
 }
 
+// NB: A press is reported on release, unless the knob was held for
+// KNOB_LONG_PRESS_MS, in which case a long press is reported while it is still
+// held and the release is ignored. Both callbacks run at the same interrupt
+// priority, so neither can preempt the other.
+static alarm_id_t knob_long_press_alarm = 0;
+
+int64_t knob_long_press_callback(alarm_id_t id, void *user_data)
+{
+    knob_long_press_alarm = 0;
+    knob_long_press_detected = true;
+    return 0;
+}
+
 void knob_press_callback(uint gpio, uint32_t events)
 {
-    knob_press_detected = true;
+    if (events & GPIO_IRQ_EDGE_RISE)
+    {
+        if (knob_long_press_alarm > 0)
+            cancel_alarm(knob_long_press_alarm);
+        knob_long_press_alarm = add_alarm_in_ms(KNOB_LONG_PRESS_MS, knob_long_press_callback, NULL, false);
+    }
+
+    if (events & GPIO_IRQ_EDGE_FALL)
+    {
+        if (knob_long_press_alarm > 0)
+        {
+            cancel_alarm(knob_long_press_alarm);
+            knob_long_press_alarm = 0;
+            knob_press_detected = true;
+        }
+    }
 }
 
 // NB: Calling cancel_repeating_timer on a timer that has not been started
@@ -113,7 +155,7 @@ void core1_entry()
 
         int next_buf = 1 - timer_buf_active;
         timer_data_buf[next_buf].dac_spi = &dac_spi;
-        timer_data_buf[next_buf].offset = DAC_MIDSCALE + (signal.offset_uV / MAX_AMPLITUDE_UV) * DAC_FULLSCALE;
+        timer_data_buf[next_buf].offset = lroundf(DAC_MIDSCALE + (signal.offset_uV / MAX_AMPLITUDE_UV) * DAC_MIDSCALE);
         timer_data_buf[next_buf].rshift = signal.amp_rshift;
         timer_data_buf[next_buf].scale = signal.amp_scale;
         timer_cancelled = cancel_repeating_timer_safe(&timer, timer_cancelled);
@@ -122,15 +164,17 @@ void core1_entry()
         switch (signal.waveform)
         {
             case WAVEFORM_GND:
-                ad5683_write_dac_rs(&dac_spi, 0, 0, DAC_MIDSCALE);
-                sr_source(SIGNAL_NONE);
+                // NB: Drive the bus at 0 V rather than leaving it undriven,
+                // where it picks up much more interference
+                ad5683_write_dac(&dac_spi, DAC_MIDSCALE);
+                sr_source(SIGNAL_INTERNAL);
                 continue;
             case WAVEFORM_EXTERNAL:
-                ad5683_write_dac_rs(&dac_spi, 0, 0, DAC_MIDSCALE);
+                ad5683_write_dac(&dac_spi, DAC_MIDSCALE);
                 sr_source(SIGNAL_EXTERNAL);
                 continue;
             case WAVEFORM_DC:
-                ad5683_write_dac_rs(&dac_spi, 0, 0, timer_data_buf[next_buf].offset);
+                ad5683_write_dac(&dac_spi, timer_data_buf[next_buf].offset);
                 sr_source(SIGNAL_INTERNAL);
                 continue;
             case WAVEFORM_SINE:
@@ -187,8 +231,26 @@ void core1_entry()
     }
 }
 
+// Sleep until an interrupt unless an event is already waiting. Every event
+// the main loops handle is set by an interrupt on this core (knob, encoder
+// DMA, timers), so there is nothing to do until one arrives. Interrupts are
+// masked across the check so one cannot arrive between the check and the
+// WFI unseen: a pending interrupt still ends the WFI while masked, and is
+// taken when they are restored.
+static void wait_for_event()
+{
+    uint32_t irq_state = save_and_disable_interrupts();
+    if (!(knob_press_detected || knob_long_press_detected || monitor_request || channel_increment_request || quad_pending_turn()))
+        __wfi();
+    restore_interrupts(irq_state);
+}
+
 int main()
 {
+    // Disconnect the signal sources and all channels first, so the shift
+    // register outputs do not stay in their power-up state during the splash
+    channels_init();
+
     // OLED
     oled_init();
     sleep_ms(2000); // Let splash screen hang around for a while
@@ -209,7 +271,7 @@ int main()
     // Setup knob button callback
     gpio_init(ENC_BUT);
     gpio_set_dir(ENC_BUT, GPIO_IN);
-    gpio_set_irq_enabled_with_callback(ENC_BUT, GPIO_IRQ_EDGE_RISE, true, &knob_press_callback);
+    gpio_set_irq_enabled_with_callback(ENC_BUT, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, true, &knob_press_callback);
 
     // Initialize EEPROM
     eeprom_init();
@@ -244,18 +306,18 @@ int main()
                 oled_update_map_menu(&ctx);
             }
 
-            if (knob_press_detected)
+            if (knob_press_detected || knob_long_press_detected)
             {
                 knob_press_detected = false;
+                knob_long_press_detected = false;
                 break;
             }
+
+            wait_for_event();
         }
     } else {
         eeprom_set_default(&ctx);
     }
-
-    // Initialize channel mux
-    channels_init();
 
     // Initialize queue for conveying settings to waveform generator
     queue_init(&signal_generator_cmd_queue, sizeof(mode_signal_t), 10);
@@ -263,8 +325,8 @@ int main()
     // Launch the second core to handle the waveform generator
     multicore_launch_core1(core1_entry);
 
-    // Force first mode update
-    mode_update_from_knob(&ctx, quad_get_delta());
+    // Route the signal to the default destination
+    channels_update(&ctx);
 
     // Enter main menu
     oled_update_main_menu(&ctx, false);
@@ -279,11 +341,35 @@ int main()
 
     // OLED state
     bool blink = false;
+    bool oled_on = true;
+    bool alert = false; // Clipping or low battery
+    bool batt_low = false;
 
     // Main loop
     while(true)
     {
         bool update_oled_required = false;
+
+        if (knob_long_press_detected)
+        {
+            knob_long_press_detected = false;
+            if (oled_on)
+                oled_power_off();
+            else
+                oled_power_on();
+            oled_on = !oled_on;
+            update_oled_required = true;
+        }
+
+        // NB: While the screen is off, a press or turn only turns it on
+        if (!oled_on && (knob_press_detected || quad_pending_turn()))
+        {
+            knob_press_detected = false;
+            quad_acknowledge_turn();
+            oled_power_on();
+            oled_on = true;
+            update_oled_required = true;
+        }
 
         if (knob_press_detected)
         {
@@ -299,8 +385,11 @@ int main()
 
             if (what_changed == MODE_UPDATE_INPUTSOURCE) {
 
-                // NB: Prevent multiple, overlapping timers
+                // NB: Prevent multiple, overlapping timers. Also drop a step
+                // the old timer may have requested just before it was
+                // cancelled, so it cannot act on the new destination.
                 channel_timer_cancelled = cancel_repeating_timer_safe(&channel_timer, channel_timer_cancelled);
+                channel_increment_request = false;
 
                 if (ctx.test_dest == DEST_CYCLE_CHANNEL_SLOW || ctx.test_dest == DEST_CYCLE_CHANNEL_FAST) {
                     int32_t delay = ctx.test_dest == DEST_CYCLE_CHANNEL_SLOW ? AUTO_CHAN_SDWELL_MS : AUTO_CHAN_FDWELL_MS;
@@ -342,9 +431,23 @@ int main()
             dac_clipping = CLIP_NONE; // give it a chance to recover
             batt_mon_monitor(&ctx);
             update_oled_required = true;
+
+            // NB: Turn the screen on when clipping or low battery starts, but
+            // not while it continues, so the user can turn it off again
+            float batt_low_thresh = batt_low ? BATT_LOW_FRAC + BATT_LOW_HYST_FRAC : BATT_LOW_FRAC;
+            batt_low = !ctx.usb_detected && ctx.battery_frac <= batt_low_thresh;
+            bool new_alert = ctx.clipping != CLIP_NONE || batt_low;
+            if (new_alert && !alert && !oled_on)
+            {
+                oled_power_on();
+                oled_on = true;
+            }
+            alert = new_alert;
         }
 
-        if (update_oled_required)
+        if (update_oled_required && oled_on)
             oled_update_main_menu(&ctx, blink);
+
+        wait_for_event();
     }
 }

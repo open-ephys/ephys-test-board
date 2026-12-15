@@ -36,6 +36,8 @@ static inline bool waveform_uses_scale(mode_waveform_t waveform)
         case WAVEFORM_NUM_WAVEFORMS:
             return false;
     }
+
+    return false;
 }
 
 static inline void increment_waveform(mode_signal_t *sig)
@@ -256,7 +258,7 @@ static const char *string_freq(const mode_signal_t *const sig)
     if (sig->waveform == WAVEFORM_SINE || sig->waveform == WAVEFORM_SAW)
     {
         static char str[8];
-        snprintf(str, sizeof(str), "%f5.1", (float)FREQ_LUT[sig->freq_lut_idx][0] / (float)FREQ_LUT[sig->freq_lut_idx][1]);
+        snprintf(str, sizeof(str), "%5.1f", (float)FREQ_LUT[sig->freq_lut_idx][0] / (float)FREQ_LUT[sig->freq_lut_idx][1]);
         return str;
     }
     else if (sig->waveform == WAVEFORM_SPIKESLF || sig->waveform == WAVEFORM_SPIKESMF || sig->waveform == WAVEFORM_SPIKESHF)
@@ -286,13 +288,13 @@ static const char *string_title_freq(const mode_signal_t *const sig)
 void mode_init(mode_context_t *ctx)
 {
     ctx->selection = SELECTION_DEST;
-    ctx->test_dest = DEST_SINGLE_CHANNEL;
+    ctx->test_dest = DEST_ALL_CHANNEL;
     ctx->channel_idx = 0;
     ctx->channel_map.num_channels = MAX_NUM_CHANNELS;
     for (int i = 0; i < MAX_NUM_CHANNELS; i++) { ctx->channel_map.channel_map[i] = i; }
     ctx->signal.waveform = WAVEFORM_SINE;
     ctx->signal.offset_uV = 0.0f;
-    ctx->signal.amp_rshift = 0;
+    ctx->signal.amp_rshift = 4; // 312.5 uV
     ctx->signal.use_scale = false;
     ctx->signal.amp_scale = 1.0f;
     ctx->signal.freq_lut_idx = DEFAULT_FREQ_INDEX;

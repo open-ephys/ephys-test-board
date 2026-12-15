@@ -82,6 +82,14 @@ static void draw_menu_item(const mode_context_t *const ctx, mode_selection_t mod
 
     int line = (int)mode;
     int selection_line =(int)(mode_selection(ctx));
+
+    // NB: For spikes, the Fs row below Amp. shows the fixed sample rate and
+    // cannot be selected, so scroll it into view together with Amp.
+    mode_waveform_t waveform = ctx->signal.waveform;
+    bool spikes = waveform == WAVEFORM_SPIKESLF || waveform == WAVEFORM_SPIKESMF || waveform == WAVEFORM_SPIKESHF;
+    if (spikes && selection_line == SELECTION_AMPLITUDE)
+        selection_line = SELECTION_FREQHZ;
+
     int position = SUBMENUSTART + line * SUBMENULINEH;
     int selection_position = SUBMENUSTART + selection_line * SUBMENULINEH;
 
@@ -94,7 +102,8 @@ static void draw_menu_item(const mode_context_t *const ctx, mode_selection_t mod
     }
 }
 
-static void draw_battery(int16_t x, int16_t y, float frac)
+// NB: Below BATT_LOW_FRAC the icon blinks when the caller toggles blink
+static void draw_battery(int16_t x, int16_t y, float frac, bool blink)
 {
     uint8_t bm[] = {
         0b01100000,
@@ -102,10 +111,11 @@ static void draw_battery(int16_t x, int16_t y, float frac)
         (frac > 0.75 ? (uint8_t)0b11110000 : (uint8_t)0b10010000),
         (frac > 0.50 ? (uint8_t)0b11110000 : (uint8_t)0b10010000),
         (frac > 0.25 ? (uint8_t)0b11110000 : (uint8_t)0b10010000),
-        (frac > 0.10 ? (uint8_t)0b11110000 : (uint8_t)0b10010000),
+        (frac > BATT_LOW_FRAC ? (uint8_t)0b11110000 : (uint8_t)0b10010000),
         0b11110000,
     };
-    display.drawBitmap(x, y, bm, 4, 7, SH110X_WHITE);
+    bool invert = blink && frac <= BATT_LOW_FRAC;
+    display.drawBitmap(x, y, bm, 4, 7, invert ? SH110X_BLACK : SH110X_WHITE);
 }
 
 static void draw_bolt(int16_t x, int16_t y)
@@ -173,6 +183,36 @@ int oled_init()
     return 0;
 }
 
+// NB: The panel supply is cut by a high-side switch. Drive every line to the
+// panel low before cutting it so the panel is not powered through the
+// protection diodes on its inputs.
+void oled_power_off()
+{
+    display.oled_command(SH110X_DISPLAYOFF);
+
+    const uint pins[] = {OLED_MOSI, OLED_SCLK, OLED_nCS, OLED_nDC, OLED_nRES};
+    for (uint pin : pins)
+    {
+        gpio_init(pin);
+        gpio_set_dir(pin, GPIO_OUT);
+        gpio_put(pin, 0);
+    }
+
+    gpio_put(OLED_PWR, 0);
+}
+
+// NB: The caller must redraw the screen after this
+void oled_power_on()
+{
+    gpio_put(OLED_PWR, 1);
+
+    gpio_set_function(OLED_MOSI, GPIO_FUNC_SPI);
+    gpio_set_function(OLED_SCLK, GPIO_FUNC_SPI);
+    gpio_set_function(OLED_nCS, GPIO_FUNC_SPI);
+
+    display.begin(0, 1); // Resets the panel and runs its init sequence
+}
+
 int oled_update_map_menu(const mode_context_t *const ctx)
 {
     display.clearDisplay();
@@ -183,7 +223,7 @@ int oled_update_map_menu(const mode_context_t *const ctx)
     if (ctx->usb_detected)
         draw_bolt(SCREEN_WIDTH - 5, 0);
     else
-        draw_battery(SCREEN_WIDTH - 5, 0, ctx->battery_frac);
+        draw_battery(SCREEN_WIDTH - 5, 0, ctx->battery_frac, false);
 
     display.drawLine(0, 9, SCREEN_WIDTH, 9, SH110X_WHITE);
 
@@ -220,7 +260,7 @@ int oled_update_main_menu(const mode_context_t *const ctx, bool blink)
             if (ctx->usb_detected)
                 draw_bolt(SCREEN_WIDTH - 5, 0);
             else
-                draw_battery(SCREEN_WIDTH - 5, 0, ctx->battery_frac);
+                draw_battery(SCREEN_WIDTH - 5, 0, ctx->battery_frac, blink);
             break;
     }
     display.drawLine(0, 9, SCREEN_WIDTH, 9, SH110X_WHITE);

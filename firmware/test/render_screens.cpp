@@ -128,5 +128,33 @@ int main(int argc, char **argv)
     ctx.usb_detected = true;
     main_screen("main-usb");
 
+    // Status icons for the manual. make_screen_images.py crops "icon-" screens
+    // to the top-right corner, where the firmware draws them.
+    const struct { const char *name; float frac; } batteries[] = {
+        {"icon-battery-4", 0.80f},
+        {"icon-battery-3", 0.60f},
+        {"icon-battery-2", 0.30f},
+        {"icon-battery-1", 0.15f},
+        {"icon-battery-0", 0.05f},
+    };
+    for (const auto &b : batteries)
+    {
+        reset();
+        ctx.battery_frac = b.frac;
+        main_screen(b.name);
+    }
+
+    reset();
+    ctx.usb_detected = true;
+    main_screen("icon-usb");
+
+    reset();
+    ctx.clipping = CLIP_HIGH;
+    main_screen("icon-clip-high");
+
+    reset();
+    ctx.clipping = CLIP_LOW;
+    main_screen("icon-clip-low");
+
     return 0;
 }

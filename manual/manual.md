@@ -1,6 +1,6 @@
 ---
 title: ESG128 User Manual
-subtitle: Hardware revision G, firmware v1.0
+subtitle: Hardware revision G, firmware v1.1
 author: Open Ephys, Inc.
 header-includes:
   - |
@@ -127,10 +127,11 @@ which has 32 channels.
 
 ## Turning on
 
-1. Turn the board on. The display shows the splash screen and firmware version
-   for about 2 s.
+1. Turn the board on. The display shows the splash screen for about 2 s, with
+   the firmware version and the board revision.
 
-   ![The splash screen, with the firmware version at the top left.](images/splash.png){width=60%}
+   ![The splash screen, with the firmware version at the top left and the
+   board revision at the top right.](images/splash.png){width=60%}
 
 2. If the board finds a module with a [valid
    EEPROM](#appendix-module-eeprom-format), it shows the **Select channel

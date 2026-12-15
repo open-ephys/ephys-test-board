@@ -1,3 +1,5 @@
+#include <string.h>
+
 #include "pico/stdlib.h"
 #include "hardware/gpio.h"
 #include "oled.h"
@@ -160,7 +162,7 @@ static void draw_low_clip(int16_t x, int16_t y, bool invert)
     display.drawBitmap(x, y, bm, 9, 7, invert ? SH110X_BLACK: SH110X_WHITE);
 }
 
-int oled_init()
+int oled_init(const char *version, const char *board_rev)
 {
     gpio_init(OLED_PWR); gpio_set_dir(OLED_PWR, GPIO_OUT);
     gpio_put(OLED_PWR, 1);
@@ -172,11 +174,19 @@ int oled_init()
     display.setTextColor(SH110X_WHITE, SH110X_BLACK); // white text, black background
     display.begin(0, 1);
 
+    // The logo leaves the top line free on either side of its tip: about 10
+    // characters on the left and 9 on the right
     display.setCursor(0, 0);
     display.print("v");
-    display.print(VERSION_MAJOR);
-    display.print(".");
-    display.print(VERSION_MINOR);
+    display.print(version);
+
+    if (board_rev && board_rev[0])
+    {
+        const int len = 5 + (int)strlen(board_rev); // "Rev. " and the revision
+        display.setCursor(display.width() - 6 * len, 0);
+        display.print("Rev. ");
+        display.print(board_rev);
+    }
 
     display.display(); // splash
 

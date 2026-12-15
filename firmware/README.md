@@ -34,3 +34,10 @@ twice within 200 ms enters the bootloader.
 
 Host-side unit tests are in [`test/`](test/README.md). They need only CMake and
 a host C compiler, not the Pico SDK or a board.
+
+## License
+
+The firmware is licensed under the GNU General Public License, version 3 or
+later ([`LICENSE`](LICENSE)). The Adafruit display library in
+`Adafruit_SH110x` keeps its BSD license. See the repository's
+[`LICENSE.md`](../LICENSE.md) for the license of the hardware.

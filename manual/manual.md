@@ -8,6 +8,10 @@ header-includes:
     // Let long tables run across pages, and keep table text unjustified
     #show figure.where(kind: table): set block(breakable: true)
     #show table.cell: set par(justify: false)
+    // Center a caption that fits on one line; left-align a longer one
+    #show figure.caption: it => layout(size => {
+      if measure(it).width > size.width { align(left, it) } else { it }
+    })
     // Pinout table: tight rows, and a box around each connector's pin
     // columns (body rows 2 to 41) to draw the connector
     #show <tbl-pinout>: set table(inset: (x: 5pt, y: 2.5pt), stroke: (x, y) => {
@@ -112,7 +116,12 @@ that can add noise to the recordings.
 
 The example recordings in this section were made with an [ONIX RHS2116
 headstage](https://open-ephys.github.io/onix-docs/Hardware%20Guide/Headstages/headstage-rhs2116.html),
-which has 32 channels.
+which has 32 channels, with its analog passband set to 0.1 Hz–10 kHz. Its
+module has a 100 kΩ, 1 % resistor in series with each headstage input, to
+simulate an extracellular electrode. The recordings therefore show what a
+good recording through a typical electrode looks like. The resistor also gives
+the headstage's stimulation current sources a realistic load, so their
+compliance voltage can be checked.
 
 ## Connecting a headstage
 
@@ -187,8 +196,9 @@ headstage or the acquisition chain.
 
 ![A 2500 µV, 1000 Hz sine on channel 0 in **Single channel** mode. Top: all
 32 channels, with the signal on channel 0 only. Bottom: channel 0 enlarged.
-The recorded peak is about 2400 µV, 4 % below the setting; the difference
-is the headstage's gain error.](images/rec-gain.png){width=75%}
+The recorded peak is about 2400 µV, 4 % below the setting. The board
+accounts for at most 0.1 %; the rest is the headstage's gain error, plus any
+signal lost across the module's 100 kΩ series resistor.](images/rec-gain.png){width=75%}
 
 ## Measuring the noise floor
 
@@ -198,12 +208,16 @@ is the headstage's gain error.](images/rec-gain.png){width=75%}
    [Tips for accurate measurements](#tips)).
 4. Record.
 
-Each headstage input is held at 0 V through about 298 Ω. The board adds about
-0.4 nV/√Hz, far below the noise of ephys headstages, so the recorded noise is
-the headstage's own.
+Each headstage input is held at 0 V through about 298 Ω, plus any series
+resistance on the module. The board adds about 0.4 nV/√Hz, far below the
+noise of ephys headstages. A series resistor adds its own thermal noise: the
+module's 100 kΩ resistor adds about 41 nV/√Hz, or about 4 µV rms from
+0.1 Hz to 10 kHz, as an electrode of that impedance would. With no series
+resistance on the module, the recorded noise is the headstage's own.
 
 ![The **Ground** signal on all channels. Top: all 32 channels. Bottom:
-channel 0 enlarged.](images/rec-noise.png){width=75%}
+channel 0 enlarged. The noise includes the thermal noise of the module's
+100 kΩ series resistors.](images/rec-noise.png){width=75%}
 
 ## Checking crosstalk
 
@@ -219,8 +233,7 @@ measured at AC (see [Specifications](#specifications)), so the result is an
 upper limit on the crosstalk of the headstage and acquisition chain.
 
 ![Channel 0 driven with a 2500 µV sine, off the scale at this range (top), and
-channel 1, not connected, showing only the headstage's noise
-(bottom).](images/rec-crosstalk.png){width=90%}
+channel 1, not connected, showing only noise (bottom).](images/rec-crosstalk.png){width=90%}
 
 ## Using an external signal
 

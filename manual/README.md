@@ -31,8 +31,8 @@ All images the manual uses are in `images/`.
 | Images | Source |
 |---|---|
 | `splash.png`, `map-select.png`, `main-*.png`, `icon-*.png` | Rendered by the firmware's own display code; see below |
-| `divider.svg` | Drawn by `make_divider.py`; see below |
-| `hero.jpg`, `controls.jpg`, `external-input.jpg` | Edited photographs of a revision G board |
+| `divider.svg`, `external-setup.svg` | Drawn by `make_divider.py` and `make_setup.py`; see below |
+| `hero.jpg`, `controls.jpg`, `external-input.jpg`, `module-headstage.jpg` | Edited photographs of a revision G board |
 | `rec-*.png` | Screenshots of recordings with an ONIX RHS2116 headstage |
 
 The photographs and screenshots are the source files: no script in this
@@ -55,12 +55,14 @@ python make_screen_images.py PBM_DIR ../../manual/images
 `render_screens.cpp`; it also writes `main-usb.png`, which the manual does
 not use.
 
-### Output circuit diagram
+### Diagrams
 
 ```
 pip install schemdraw matplotlib
 python make_divider.py
+python make_setup.py
 ```
 
-writes `images/divider.svg`, with text as outlines so it looks the same in
-every viewer.
+writes `images/divider.svg` (the output circuit) and
+`images/external-setup.svg` (the external input test setup), with text as
+outlines so they look the same in every viewer.

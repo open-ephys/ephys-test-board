@@ -8,6 +8,10 @@ header-includes:
     // Let long tables run across pages, and keep table text unjustified
     #show figure.where(kind: table): set block(breakable: true)
     #show table.cell: set par(justify: false)
+    // Start each top-level section on a new page
+    #show heading.where(level: 1): it => pagebreak(weak: true) + it
+    // Draw a box around links, as LaTeX's hyperref does
+    #show link: it => highlight(fill: none, stroke: 0.5pt + rgb("#00c000"), top-edge: "ascender", bottom-edge: "descender", it)
     // Center a caption that fits on one line; left-align a longer one
     #show figure.caption: it => layout(size => {
       if measure(it).width > size.width { align(left, it) } else { it }
@@ -33,17 +37,16 @@ header-includes:
     ```
 ---
 
+
+
+**The ESG128 (Ephys Signal Generator 128)** is a device that generates accurate
+test signals that can be routed to the inputs of electrophysiology headstages
+for noise testing and gold-standard validation. Open Ephys developed this
+device for its internal quality control procedures. It can be used to check
+that every channel of a headstage and its acquisition chain is connected, has
+the expected gain, and is free of crosstalk.
+
 ![](images/hero.jpg){width=100%}
-
-# Overview
-
-The ESG128 (Ephys Signal Generator 128) generates accurate test signals and
-routes them to the inputs of an electrophysiology headstage. It is used to check that every
-channel of a headstage and its acquisition chain is connected, has the expected
-gain, and is free of crosstalk.
-
-A plug-in module for each headstage type connects the board's test channels
-to the headstage's inputs.
 
 **Features and performance:**
 
@@ -54,14 +57,43 @@ to the headstage's inputs.
 - Amplitude within 0.1 % of the setting with one channel connected, and
   about 0.2 % low with all 128; offset within 1 µV
 - Noise of 0.4 nV/√Hz at the headstage input
-- Channels numbered as on the headstage, from maps stored on the module
+- A plug-in module for each headstage type, which stores channel maps so that
+  channels are numbered as on the headstage
 - External input flat within 0.01 % to 10 kHz
 - About 23 hours on battery, charged over USB
 - Standalone: set up with one knob and an OLED display, no software needed
 
-```{=typst}
-#pagebreak()
-```
+# Overview
+
+Checking a headstage means putting a known signal on each of its inputs and
+comparing it with what the acquisition system records. Neural signals range
+from a few microvolts to a few millivolts, so the test signal has to be just
+as small. Making a small signal is easy: a pair of resistors divides a larger
+one down. Making one that is useful for testing a headstage is harder, and the
+ESG128 is built around four requirements:
+
+- **Every channel gets the same signal.** The board generates one test signal
+  and distributes it to all 128 channels, each through its own precision
+  divider that scales it down by 100. The channels' levels match within about
+  0.1 %, so a channel that records a different level points to the headstage
+  or acquisition system, not to the test signal.
+- **Channels are isolated from each other.** Each channel has its own switch.
+  The board can drive one channel and hold the others near 0 V, so a signal
+  on a channel that is not driven is crosstalk, and a channel that never shows
+  the signal is not connected.
+- **No ground loop.** A bench signal generator and most acquisition systems
+  are connected to mains ground. Connecting one to the other forms a loop
+  that picks up mains interference, often larger than the test signal itself.
+  On battery, the ESG128's only ground connection is through the headstage,
+  unless a generator is connected to its external input (see [Using an
+  external signal](#using-an-external-signal)).
+- **It fits the headstage.** Headstages use many different connectors and pin
+  orders. The board's 128 channels come out on two connectors, and a plug-in
+  module for each headstage type routes them to that headstage's connector.
+  The module also stores channel maps, so the board numbers its channels the
+  same way the headstage does.
+
+See [Electrical characteristics](#electrical-characteristics) for the circuit.
 
 # Controls and display
 
@@ -84,7 +116,7 @@ The display turns itself back on if the signal starts clipping, or if the
 battery charge falls to 10 % while on battery power. If you turn it off again,
 it stays off until the next time one of these happens.
 
-## Power
+# Power
 
 The board runs from its internal battery or from USB, through the connector
 on its back edge. The top-right corner of
@@ -108,8 +140,8 @@ turned off, so charge it before use if it has been stored for more than a few
 weeks (see [Specifications](#specifications)).
 
 Run tests on battery power, with the USB cable disconnected. The USB connector
-ties the board's ground to the ground of the computer or charger. The
-acquisition system is grounded too, so the two ground paths form a ground loop
+ties the board's ground to the ground of the computer or charger. If the
+acquisition system is grounded too, the two ground paths form a ground loop
 that can add noise to the recordings.
 
 # Using the ESG128
@@ -131,8 +163,9 @@ compliance voltage can be checked.
 4. Disconnect the USB cable, so the board runs on battery (see
    [Power](#power)).
 
-> **Image placeholder:** a module plugged into the board, with a headstage
-> connected.
+![A 32-channel Omnetics module plugged into the board, with the RHS2116
+headstage connected. The display shows the **Select channel map** screen (see [Turning
+on](#turning-on)).](images/module-headstage.jpg){width=80%}
 
 ## Turning on
 
@@ -140,15 +173,18 @@ compliance voltage can be checked.
    the firmware version and the board revision.
 
    ![The splash screen, with the firmware version at the top left and the
-   board revision at the top right.](images/splash.png){width=60%}
+   board revision at the top right.](images/splash.png){width=40%}
 
 2. If the board finds a module with a [valid
    EEPROM](#appendix-module-eeprom-format), it shows the **Select channel
    map** screen with the module's name at the top. Turn the knob to step
    through the channel maps stored on the module, plus the built-in default
-   map. Press the knob to choose the map shown.
+   map. Press the knob to choose the map shown. If you choose the wrong map,
+   press the reset switch on the back edge (see [Controls and
+   display](#controls-and-display)): the board restarts, with its startup
+   settings, and shows this screen again.
 
-   ![The channel map selection screen.](images/map-select.png){width=60%}
+   ![The channel map selection screen.](images/map-select.png){width=40%}
 
    If no module is connected, or its EEPROM cannot be read, the board skips
    this screen and uses the default map. The header shows `Default-128`. The
@@ -242,12 +278,41 @@ channel 1, not connected, showing only noise (bottom).](images/rec-crosstalk.png
 3. Set **Destination** and **Channel** as for the built-in signals.
 
 The signal at the headstage input is the generator's output divided by 1000:
-±5 V gives ±5000 µV. Keep the generator within ±5 V. Use the external input
+±5 V gives ±5000 µV. Do not exceed ±12 V. Use the external input
 for waveforms the board cannot generate, or for a lower-distortion sine than
 the DAC produces.
 
 ![A function generator (Stanford Research Systems DS360) connected to the
 external input with a BNC cable, with **Signal** set to **External**.](images/external-input.jpg){width=80%}
+
+The board divides the generator's noise and distortion by 1000 along with the
+signal, so they appear in the recording in the same proportion as at the
+generator's output. A high-quality, low-noise, low-distortion generator gives
+the best results.
+
+The BNC connects the generator's ground to the board's ground. Most bench
+generators tie their ground to mains earth, and so do many acquisition
+systems, so connecting a generator can form a ground loop through the
+headstage. Mains current in the loop adds hum to the recordings. In every
+case, keep the board on battery, with the USB cable disconnected.
+
+The loop is broken if either end is isolated from mains earth:
+
+- A battery-powered generator, or one with a floating output.
+- An isolated acquisition system, as is common for recordings in humans.
+- An acquisition system powered over USB from a laptop running on its
+  battery, such as the Open Ephys Acquisition Board.
+
+Otherwise, keep the loop small:
+
+- Plug the generator and the acquisition system into the same power strip.
+- Keep the BNC cable short, and run it alongside the headstage cable, so that
+  the loop encloses little area.
+
+![A setup that keeps the ground loop small when both the generator and the
+acquisition system are connected to mains earth. The loop runs through the
+BNC cable, the board, the headstage and its cable, the acquisition system,
+and back to the generator through the two power cords.](images/external-setup.svg){width=85%}
 
 ## Tips for accurate measurements {#tips}
 
@@ -278,14 +343,14 @@ external input with a BNC cable, with **Signal** set to **External**.](images/ex
 
 # Main screen
 
-![The main screen at startup, with **Destination** highlighted.](images/main-default.png){width=60%}
+![The main screen at startup, with **Destination** highlighted.](images/main-default.png){width=40%}
 
 The top line shows the module name, and on the right either the power icon or
 the clipping indicator (see [Clipping](#clipping)). Below it is the settings
 menu. The highlighted setting is the one the knob changes. The menu scrolls
 when the highlight moves past the bottom of the display.
 
-![The menu scrolled down to the last item, **Frequency**.](images/main-scrolled.png){width=60%}
+![The menu scrolled down to the last item, **Frequency**.](images/main-scrolled.png){width=40%}
 
 The menu items, in order, are:
 
@@ -323,7 +388,7 @@ In both cycle modes, each cycle starts with all channels connected for one
 step. The board then connects each channel in turn, in channel-map order, and
 starts again. The **Channel** line shows the channel currently connected.
 
-![Cycling through the channels, 100 ms per step, captured at channel 37.](images/main-cycle.png){width=60%}
+![Cycling through the channels, 100 ms per step, captured at channel 37.](images/main-cycle.png){width=40%}
 
 Channels that are not connected are held near ground, through 301 Ω (see
 [Electrical characteristics](#electrical-characteristics)).
@@ -335,7 +400,7 @@ numbered from 0 in channel-map order. The value wraps from the last channel to
 the first and back. In the cycle modes this line shows the current channel; in
 **All channels** mode it shows `All`, and in **None** it shows `~`.
 
-![Single channel mode, with channel 12 selected.](images/main-single-channel.png){width=60%}
+![Single channel mode, with channel 12 selected.](images/main-single-channel.png){width=40%}
 
 ## Signal
 
@@ -359,14 +424,14 @@ in a loop at about 30 kHz (33 µs per sample).
 Use **Ground** to measure the noise floor of a headstage with its inputs
 grounded.
 
-![The Ground signal, which has no other settings.](images/main-ground.png){width=60%}
+![The Ground signal, which has no other settings.](images/main-ground.png){width=40%}
 
 ## Offset
 
 A DC offset added to the waveform, from −5000 µV to +5000 µV in 10 µV steps.
 For the DC signal, the offset is the output level.
 
-![The DC signal at 250 µV.](images/main-dc.png){width=60%}
+![The DC signal at 250 µV.](images/main-dc.png){width=40%}
 
 ## Amplitude
 
@@ -381,7 +446,7 @@ For the spike signals, a scale factor applied to the recording, from 10 % to
 2000 % in 10 % steps. At 100 % the recording plays at its original amplitude.
 
 ![A spike signal at 150 % gain. With Gain highlighted, the menu scrolls to show
-the fixed sample rate, `Fs: 30 kHz`.](images/main-spikes.png){width=60%}
+the fixed sample rate, `Fs: 30 kHz`.](images/main-spikes.png){width=40%}
 
 ## Frequency
 
@@ -399,14 +464,10 @@ blinking arrow replaces the power icon in the top-right corner:
 - ![](images/icon-clip-low.png){height=3.5mm} The signal is clipped at the
   lower limit.
 
-![A 5000 µV sine with a 1000 µV offset, clipped at the upper limit.](images/main-clip-high.png){width=60%}
+![A 5000 µV sine with a 1000 µV offset, clipped at the upper limit.](images/main-clip-high.png){width=40%}
 
 The indicator is checked once per second and clears one second after clipping
 stops. If the signal clips at both limits, only the lower-limit arrow is shown.
-
-```{=typst}
-#pagebreak()
-```
 
 # Electrical characteristics
 
@@ -438,64 +499,59 @@ individually calibrated. Values marked \* are the limit of the measurement;
 the actual value may be better.
 
 | Parameter                                 | Conditions                                               | Typical value                                           |
-|:--------------------------------------|:------------------------------|:--------------------------------------|
+|:--------------------------------------------|:-------------------------|:-------------------------------------|
 | **Output**                                |                                                          |                                                         |
-| Output range, DAC                         |                                                          | ±5000 µV                                                |
+| Output range (DAC)                        |                                                          | ±5000 µV                                                |
 | DAC resolution                            |                                                          | 0.15 µV                                                 |
 | Per-channel divider ratio                 |                                                          | 301 / 30 101, about 0.0100                              |
 | Source impedance                          |                                                          | 298 Ω                                                   |
-| Level of a channel that is not connected  |                                                          | +0.10 to +0.12 mV, through 301 Ω                        |
+| Level of a channel that is not connected  |                                                          | +0.10 to +0.12 mV, through 301 Ω[^unconnected]          |
 | DC isolation of a channel not connected   | 5000 µV on another channel                               | Change below 1.5 µV                                     |
 | AC isolation between channels             |                                                          | Not characterized                                       |
-| **Accuracy, DAC**                         |                                                          |                                                         |
+| **DAC accuracy**                          |                                                          |                                                         |
 | Offset                                    | 0 µV setting                                             | Within 1 µV                                             |
-| Gain error                                | **Single channel** or a cycle mode                       | Within 0.1 %                                            |
-| Gain error                                | **All channels**                                         | −0.15 % to −0.27 %                                      |
+| Gain error (one channel)                  | Single channel or a cycle mode                           | Within 0.1 %                                            |
+| Gain error (all channels)                 |                                                          | −0.15 % to −0.27 %                                      |
 | Gain difference between channels          |                                                          | About 0.1 %                                             |
 | Linearity                                 | Over ±5000 µV                                            | Within 0.5 µV                                           |
-| Sine amplitude                            | 1 kHz                                                    | Same as DC                                              |
+| Sine amplitude (1 kHz)                    |                                                          | Same as DC                                              |
 | **Waveform generation**                   |                                                          |                                                         |
 | Sine and sawtooth table                   |                                                          | 2500 points                                             |
-| DAC update interval                       | Sine and sawtooth, 100 Hz and below                      | 2500 points per period (4 µs at 100 Hz, 4 ms at 0.1 Hz) |
-| DAC update interval                       | Sine and sawtooth, above 100 Hz                          | 4 µs (500 points per period at 500 Hz, 25 at 10 kHz)    |
+| DAC update interval (100 Hz and below)    | Sine and sawtooth                                        | 2500 points per period (4 µs at 100 Hz, 4 ms at 0.1 Hz) |
+| DAC update interval (above 100 Hz)        | Sine and sawtooth                                        | 4 µs (500 points per period at 500 Hz, 25 at 10 kHz)    |
 | Spike sample rate                         |                                                          | 30 kHz (33 µs per sample)                               |
 | **External input**                        |                                                          |                                                         |
-| Scaling, input to headstage input         |                                                          | 1/1000 (1 V in gives 1 mV)                              |
-| Gain error                                | **Single channel**                                       | Within 0.1 %                                            |
-| Gain error                                | **All channels**                                         | About −0.2 %                                            |
+| Scaling                                   |                                                          | 1/1000 (1 V in gives 1 mV at the headstage input)       |
+| Gain error (one channel)                  | Single channel mode                                      | Within 0.1 %                                            |
+| Gain error (all channels)                 |                                                          | About −0.2 %                                            |
 | Input for full scale                      |                                                          | ±5 V for ±5000 µV                                       |
-| Maximum input                             |                                                          | Not characterized                                       |
+| Maximum input                             |                                                          | ±12 V                                                   |
 | Input impedance                           |                                                          | 10 kΩ                                                   |
-| Frequency response                        | To 10 kHz                                                | Flat within 0.01 %                                      |
-| Frequency response                        | To 100 kHz                                               | Flat within 1 %                                         |
-| −3 dB bandwidth                           |                                                          | Above 100 kHz; not characterized                        |
-| **Noise**                                 | **All channels**, **Ground** or DC at 0 µV               |                                                         |
-| Noise                                     | 1–300 Hz                                                 | 8 nV rms                                                |
-| Noise                                     | 300–7500 Hz                                              | 35 nV rms                                               |
+| **Noise**                                 | All channels connected, Ground signal                    |                                                         |
+| Noise (1–300 Hz)                          |                                                          | 8 nV rms                                                |
+| Noise (300–7500 Hz)                       |                                                          | 35 nV rms                                               |
 | Noise density                             |                                                          | 0.4 nV/√Hz                                              |
 | Display interference                      | Display on                                               | Lines at 95.4 Hz and harmonics, and near 4.9 kHz, under 6 nV |
-| Tone                                      | 27 to 29 kHz                                             | About 50 nV rms                                         |
-| Low-frequency noise on USB power          | 1–300 Hz                                                 | About 50 % higher                                       |
+| Tone (27–29 kHz)                          |                                                          | About 50 nV rms                                         |
+| Noise on USB power (1–300 Hz)             |                                                          | About 50 % higher                                       |
 | **Distortion**                            | 1 kHz sine                                               |                                                         |
-| Total harmonic distortion, DAC            | 2500 µV, 2nd to 10th harmonic                            | Better than −62 dB (0.08 %)\*                              |
-| 2nd harmonic, DAC                         | 2500 µV                                                  | −73 dBc                                                 |
-| Total harmonic distortion, external input | 2500 µV, 2nd to 10th harmonic                            | Better than −62 dB (0.08 %)\*                              |
-| 2nd harmonic, external input              | 2500 µV                                                  | Below −83 dBc                                           |
-| 2nd harmonic, DAC                         | 4.883 µV (±32 DAC steps)                                 | −33 dBc; other harmonics −47 dBc or lower               |
-| **Channel switching transients**          | Before the headstage's filtering                         |                                                         |
-| Channel connected                         |                                                          | About 1 mV, decays in about 2 µs                        |
-| Channel disconnected                      |                                                          | About 1.7 mV, starts about 15 µs after, decays over about 40 µs |
-| In a recording                            | Typical headstage bandwidth                              | Up to about 0.8 mV                                      |
-| **Battery** (revision F)                  | 1200 mAh lithium-polymer                                 |                                                         |
+| Total harmonic distortion (DAC)           | 2500 µV, 2nd to 10th harmonic                            | Better than −62 dB (0.08 %)\*                           |
+| 2nd harmonic (DAC)                        | 2500 µV                                                  | −73 dBc                                                 |
+| 2nd harmonic (DAC)                        | 4.883 µV (±32 DAC steps)                                 | −33 dBc; other harmonics −47 dBc or lower               |
+| Total harmonic distortion (external input) | 2500 µV, 2nd to 10th harmonic                            | Better than −62 dB (0.08 %)\*                           |
+| 2nd harmonic (external input)             | 2500 µV                                                  | Below −83 dBc                                           |
+| **Channel switching transients**          |                                                          |                                                         |
+| Transient when a channel connects         | At the headstage input                                   | About 1 mV, decays in about 2 µs                        |
+| Transient when a channel disconnects      | At the headstage input                                   | About 1.7 mV, starts about 15 µs after, decays over about 40 µs |
+| Transient in a recording                  | Typical headstage bandwidth                              | Up to about 0.8 mV                                      |
+| **Battery**                               | Revision F, 1200 mAh lithium-polymer                     |                                                         |
 | Run time from a full charge               | Display on, 1 kHz 5000 µV sine on all 128 channels       | 23.5 h                                                  |
-| Current drawn from the battery            | Same conditions                                          | 49 mA                                                   |
+| Current drawn from the battery            | As above                                                 | 49 mA                                                   |
 | Charge time from empty                    | Over USB                                                 | 7.0 h                                                   |
 | Charging current                          |                                                          | Up to about 200 mA                                      |
 | Current drawn when turned off             |                                                          | About 96 µA, about 6 % of the charge per month          |
 
-```{=typst}
-#pagebreak()
-```
+[^unconnected]: Leakage of the open FSA553 analog switch into the 301 Ω resistor. See [Tips for accurate measurements](#tips).
 
 # License
 
@@ -511,10 +567,6 @@ The ESG128's design files and firmware are published under these licenses:
   firmware keeps its own license.
 
 
-
-```{=typst}
-#pagebreak()
-```
 
 # Appendix: channel switching artifacts
 
@@ -543,10 +595,6 @@ change.
 
 The transients do not depend on the test signal: they appear even when the
 signal is held at 0 V.
-
-```{=typst}
-#pagebreak()
-```
 
 # Appendix: module connector pinout
 
@@ -658,10 +706,6 @@ Pin 1 of each is at the end nearest the back edge.
 
 The board's connectors are Samtec BTE-040-03-L-D-A. The existing modules use
 the mating Samtec BSE-040-01-F-D-A.
-
-```{=typst}
-#pagebreak()
-```
 
 # Appendix: module EEPROM format
 

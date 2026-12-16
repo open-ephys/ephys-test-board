@@ -85,9 +85,12 @@ The `fw-v` prefix keeps firmware tags apart from the hardware's `rev-*` tags.
 The push runs the [firmware release
 workflow](../.github/workflows/firmware-release.yml), which builds the firmware
 from a clean checkout with Pico SDK 2.1.0 and toolchain 13.3.Rel1, runs the
-host tests, checks that the version equals the tag, and creates a release named
-"Firmware v1.1.0" with `ephys-tester.uf2` attached. The tag does not need a
-version bump anywhere in the source.
+host tests, checks that the version equals the tag, builds the user manual
+with pandoc 3.14 and Typst 0.15.1, and creates a release named
+"Firmware v1.1.0" with `ephys-tester.uf2` and `esg128-user-manual.pdf`
+attached. The tag does not need a version bump anywhere in the source, but
+update the firmware version in the manual's subtitle (`manual/manual.md`)
+before tagging a new minor or major version.
 
 ## Unit tests
 

@@ -1,0 +1,56 @@
+# Attaches the user manual PDF to a release published by hand, such as a
+# hardware revision. The manual is built from the release's tag. Firmware
+# releases attach the manual in firmware-release.yml: a release created with
+# a workflow's token does not start this workflow. See manual/README.md.
+
+name: Manual release asset
+
+on:
+  release:
+    types:
+      - published
+
+permissions:
+  contents: write
+
+jobs:
+  manual:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Check out the release's tag
+        uses: actions/checkout@v5
+
+      - name: Check that the tag has a manual
+        id: check
+        run: |
+          if [ -f manual/manual.md ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$TAG has no manual/manual.md, so no manual is attached"
+          fi
+
+      - name: Install pandoc 3.14 and Typst 0.15.1
+        if: steps.check.outputs.found == 'true'
+        run: |
+          curl -fsSL https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-linux-amd64.tar.gz \
+            | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/pandoc-3.14/bin" >> "$GITHUB_PATH"
+          curl -fsSL https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-unknown-linux-musl.tar.xz \
+            | tar -xJ -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/typst-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+
+      - name: Build the manual
+        if: steps.check.outputs.found == 'true'
+        working-directory: manual
+        run: |
+          # The Typst file must be in manual/ so that its image paths resolve
+          pandoc manual.md -s -t typst -o manual-build.typ
+          typst compile manual-build.typ "$RUNNER_TEMP/esg128-user-manual.pdf"
+
+      - name: Attach the manual to the release
+        if: steps.check.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/esg128-user-manual.pdf" --clobber

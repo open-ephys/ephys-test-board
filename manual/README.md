@@ -1,7 +1,15 @@
 # ESG128 user manual
 
 `manual.md` is the source. `manual.pdf` and `manual.html` are built from it
-and committed, so readers do not need the tools below.
+and not committed. Every release attaches the PDF, as
+`esg128-user-manual.pdf`, built from the release's tag with the same commands
+and tool versions as below:
+
+- Firmware releases: the [firmware release
+  workflow](../.github/workflows/firmware-release.yml).
+- Releases published by hand, such as hardware revisions: the [manual release
+  workflow](../.github/workflows/manual-release.yml), when the release is
+  published. A tag from before the manual existed gets no PDF.
 
 ## Building
 
